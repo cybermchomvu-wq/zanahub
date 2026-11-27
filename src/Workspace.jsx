@@ -3,6 +3,7 @@ import {
   FolderKanban, FileText, Clock3, Plus, Search, Trash2, Pencil,
   X, ArrowUpRight, FolderOpen, StickyNote, BriefcaseBusiness,
   GraduationCap, Palette, UserRound, LoaderCircle, RefreshCw,
+  Upload, Download, HardDrive, FileImage, FileSpreadsheet,
 } from 'lucide-react';
 import './Workspace.css';
 
@@ -34,6 +35,8 @@ const emptyNote = {
   projectId: '',
 };
 
+const emptyFile = { file: null, projectId: '' };
+
 function formatDate(value) {
   if (!value) return 'Recently';
   const date = new Date(value);
@@ -50,12 +53,14 @@ export default function Workspace({ currentUser }) {
   const [section, setSection] = useState('Overview');
   const [projects, setProjects] = useState([]);
   const [notes, setNotes] = useState([]);
+  const [files, setFiles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [modal, setModal] = useState(null);
   const [projectForm, setProjectForm] = useState(emptyProject);
   const [noteForm, setNoteForm] = useState(emptyNote);
+  const [fileForm, setFileForm] = useState(emptyFile);
   const [saving, setSaving] = useState(false);
 
   const token = () => localStorage.getItem('zanahub_token');
@@ -67,7 +72,7 @@ export default function Workspace({ currentUser }) {
     const response = await fetch(`${API_BASE}${path}`, {
       ...options,
       headers: {
-        'Content-Type': 'application/json',
+        ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
         Authorization: `Bearer ${authToken}`,
         ...options.headers,
       },
@@ -94,6 +99,7 @@ export default function Workspace({ currentUser }) {
       const data = await request('/api/workspace');
       setProjects(data.projects || []);
       setNotes(data.notes || []);
+      setFiles(data.files || []);
     } catch (err) {
       setError(err.message || 'Could not load your workspace.');
     } finally {
@@ -116,7 +122,12 @@ export default function Workspace({ currentUser }) {
       kind: 'Note',
       date: item.updated_at,
     })),
-  ].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 6), [projects, notes]);
+    ...files.map((item) => ({
+      ...item,
+      kind: 'File',
+      date: item.created_at,
+    })),
+  ].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 6), [projects, notes, files]);
 
   const filteredProjects = projects.filter((project) =>
     `${project.name} ${project.description}`.toLowerCase().includes(search.toLowerCase())
@@ -142,6 +153,11 @@ export default function Workspace({ currentUser }) {
       projectId: note.project_id ? String(note.project_id) : '',
     } : emptyNote);
     setModal({ type: 'note', item: note });
+  }
+
+  function openFile() {
+    setFileForm(emptyFile);
+    setModal({ type: 'file', item: null });
   }
 
   async function saveProject(event) {
@@ -194,6 +210,28 @@ export default function Workspace({ currentUser }) {
     }
   }
 
+  async function saveFile(event) {
+    event.preventDefault();
+    if (!fileForm.file) {
+      setError('Choose a file to upload.');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      const body = new FormData();
+      body.append('file', fileForm.file);
+      if (fileForm.projectId) body.append('projectId', fileForm.projectId);
+      await request('/api/workspace/files', { method: 'POST', body });
+      setModal(null);
+      await loadWorkspace();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function deleteItem(type, item) {
     if (!window.confirm(`Delete "${item.name || item.title}"? This cannot be undone.`)) {
       return;
@@ -202,6 +240,26 @@ export default function Workspace({ currentUser }) {
     try {
       await request(`/api/workspace/${type}/${item.id}`, { method: 'DELETE' });
       await loadWorkspace();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function downloadFile(file) {
+    try {
+      const response = await fetch(`${API_BASE}/api/workspace/files/${file.id}/download`, {
+        headers: { Authorization: `Bearer ${token()}` },
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || 'Could not download this file.');
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = file.original_name;
+      link.click();
+      URL.revokeObjectURL(url);
     } catch (err) {
       setError(err.message);
     }
@@ -265,6 +323,7 @@ export default function Workspace({ currentUser }) {
               <span>{label}</span>
               {label === 'My Projects' && <small>{projects.length}</small>}
               {label === 'My Notes' && <small>{notes.length}</small>}
+              {label === 'My Files' && <small>{files.length}</small>}
             </button>
           ))}
 
@@ -275,6 +334,9 @@ export default function Workspace({ currentUser }) {
           </button>
           <button className="workspace-quick-create" onClick={() => openNote()}>
             <Plus size={16} /> Write a note
+          </button>
+          <button className="workspace-quick-create" onClick={openFile}>
+            <Upload size={16} /> Upload a file
           </button>
         </aside>
 
@@ -315,10 +377,11 @@ export default function Workspace({ currentUser }) {
                       <span><strong>{notes.length}</strong><small>Saved notes</small></span>
                       <ArrowUpRight size={16} />
                     </button>
-                    <div className="workspace-stat-card workspace-stat-static">
-                      <span className="workspace-stat-icon green"><Clock3 size={19} /></span>
-                      <span><strong>{recentItems.length}</strong><small>Recent items</small></span>
-                    </div>
+                    <button onClick={() => setSection('My Files')} className="workspace-stat-card">
+                      <span className="workspace-stat-icon green"><HardDrive size={19} /></span>
+                      <span><strong>{files.length}</strong><small>Saved files</small></span>
+                      <ArrowUpRight size={16} />
+                    </button>
                   </div>
 
                   <div className="workspace-section-heading">
@@ -391,12 +454,19 @@ export default function Workspace({ currentUser }) {
               )}
 
               {section === 'My Files' && (
-                <div className="workspace-files-placeholder">
-                  <div className="workspace-empty-icon"><FileText size={27} /></div>
-                  <h3>Your files will live here</h3>
-                  <p>Cloud file storage is coming in a later update. For now, you can organize projects and save notes in your workspace.</p>
-                  <button className="workspace-primary" onClick={() => setSection('My Projects')}>Explore projects <ArrowUpRight size={15} /></button>
-                </div>
+                <>
+                  <div className="workspace-section-heading">
+                    <div><h3>My Files</h3><p>Keep documents, images and exports with your work.</p></div>
+                    <button className="workspace-primary" onClick={openFile}><Upload size={16} /> Upload file</button>
+                  </div>
+                  <SearchBox value={search} onChange={setSearch} placeholder="Search your files..." />
+                  <FileGrid
+                    files={files.filter((file) => file.original_name.toLowerCase().includes(search.toLowerCase()))}
+                    projects={projects}
+                    onDownload={downloadFile}
+                    onDelete={(file) => deleteItem('files', file)}
+                  />
+                </>
               )}
             </>
           )}
@@ -407,11 +477,11 @@ export default function Workspace({ currentUser }) {
         <div className="workspace-modal-backdrop" onMouseDown={(event) => {
           if (event.target === event.currentTarget && !saving) setModal(null);
         }}>
-          <form className="workspace-modal" onSubmit={modal.type === 'project' ? saveProject : saveNote}>
+          <form className="workspace-modal" onSubmit={modal.type === 'project' ? saveProject : modal.type === 'note' ? saveNote : saveFile}>
             <div className="workspace-modal-heading">
               <div>
                 <span>{modal.item ? 'EDIT YOUR WORK' : 'ADD SOMETHING NEW'}</span>
-                <h2>{modal.type === 'project' ? (modal.item ? 'Edit project' : 'Create a project') : (modal.item ? 'Edit note' : 'Write a note')}</h2>
+                <h2>{modal.type === 'project' ? (modal.item ? 'Edit project' : 'Create a project') : modal.type === 'note' ? (modal.item ? 'Edit note' : 'Write a note') : 'Upload a file'}</h2>
               </div>
               <button type="button" onClick={() => setModal(null)} disabled={saving}><X size={19} /></button>
             </div>
@@ -427,7 +497,7 @@ export default function Workspace({ currentUser }) {
                 </select></label>
                 <label>Description<textarea maxLength={300} rows={3} value={projectForm.description} onChange={(e) => setProjectForm({ ...projectForm, description: e.target.value })} placeholder="What is this project about?" /></label>
               </>
-            ) : (
+            ) : modal.type === 'note' ? (
               <>
                 <label>Note title<input autoFocus required maxLength={120} value={noteForm.title} onChange={(e) => setNoteForm({ ...noteForm, title: e.target.value })} placeholder="Give your note a title" /></label>
                 <label>Save in project<select value={noteForm.projectId} onChange={(e) => setNoteForm({ ...noteForm, projectId: e.target.value })}>
@@ -435,6 +505,15 @@ export default function Workspace({ currentUser }) {
                   {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
                 </select></label>
                 <label>Your note<textarea required maxLength={20000} rows={7} value={noteForm.content} onChange={(e) => setNoteForm({ ...noteForm, content: e.target.value })} placeholder="Write your thoughts here..." /></label>
+              </>
+            ) : (
+              <>
+                <label>Choose file<input autoFocus required type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,.gif,.txt,.csv" onChange={(e) => setFileForm({ ...fileForm, file: e.target.files?.[0] || null })} /></label>
+                <p className="workspace-upload-help">PDFs, documents, spreadsheets, images and text files up to 10 MB.</p>
+                <label>Save in project<select value={fileForm.projectId} onChange={(e) => setFileForm({ ...fileForm, projectId: e.target.value })}>
+                  <option value="">No project</option>
+                  {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+                </select></label>
               </>
             )}
 
@@ -500,16 +579,55 @@ function RecentList({ items, onOpenProject, onOpenNote }) {
         <button
           className="workspace-activity-item"
           key={`${item.kind}-${item.id}`}
-          onClick={() => item.kind === 'Project' ? onOpenProject(item) : onOpenNote(item)}
+          onClick={() => item.kind === 'Project' ? onOpenProject(item) : item.kind === 'Note' ? onOpenNote(item) : undefined}
         >
-          <span className={`workspace-activity-icon ${item.kind === 'Project' ? 'purple' : 'blue'}`}>
-            {item.kind === 'Project' ? <FolderKanban size={17} /> : <StickyNote size={17} />}
+          <span className={`workspace-activity-icon ${item.kind === 'Project' ? 'purple' : item.kind === 'Note' ? 'blue' : 'green'}`}>
+            {item.kind === 'Project' ? <FolderKanban size={17} /> : item.kind === 'Note' ? <StickyNote size={17} /> : <FileText size={17} />}
           </span>
           <span className="workspace-activity-info"><strong>{item.name || item.title}</strong><small>{item.kind}</small></span>
           <time>{formatDate(item.date)}</time>
           <ArrowUpRight size={15} />
         </button>
       ))}
+    </div>
+  );
+}
+
+function formatFileSize(bytes) {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function FileIcon({ type }) {
+  if (type?.startsWith('image/')) return <FileImage size={19} />;
+  if (type?.includes('sheet') || type === 'text/csv') return <FileSpreadsheet size={19} />;
+  return <FileText size={19} />;
+}
+
+function FileGrid({ files, projects, onDownload, onDelete }) {
+  if (!files.length) {
+    return <EmptyState title="No files found" text="Upload a file to keep it safe and connected to your work." />;
+  }
+
+  return (
+    <div className="workspace-file-grid">
+      {files.map((file) => {
+        const project = projects.find((item) => String(item.id) === String(file.project_id));
+        return (
+          <article className="workspace-file-card" key={file.id}>
+            <span className="workspace-file-icon"><FileIcon type={file.mime_type} /></span>
+            <div className="workspace-file-info">
+              <h4 title={file.original_name}>{file.original_name}</h4>
+              <p>{formatFileSize(Number(file.size_bytes))} · {formatDate(file.created_at)}</p>
+              {project && <small>{project.name}</small>}
+            </div>
+            <div className="workspace-card-actions">
+              <button title="Download file" onClick={() => onDownload(file)}><Download size={14} /></button>
+              <button title="Delete file" className="danger" onClick={() => onDelete(file)}><Trash2 size={14} /></button>
+            </div>
+          </article>
+        );
+      })}
     </div>
   );
 }

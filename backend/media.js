@@ -111,16 +111,22 @@ export function registerMediaRoutes(app) {
   app.use('/api/video', router);
 
   // Convert upload-related errors into readable responses.
-  app.use((error, _req, res, next) => {
+  app.use((error, req, res, next) => {
     if (error instanceof multer.MulterError) {
       return res.status(413).json({
         error: error.code === 'LIMIT_FILE_SIZE'
-          ? 'The video exceeds the 200 MB upload limit.'
+          ? (req.path.startsWith('/api/workspace/files')
+            ? 'The file exceeds the 10 MB upload limit.'
+            : 'The video exceeds the 200 MB upload limit.')
           : 'The upload could not be accepted.',
       });
     }
 
     if (error.message === 'Please upload a .webm video.') {
+      return res.status(400).json({ error: error.message });
+    }
+
+    if (error.message?.startsWith('Unsupported file type.')) {
       return res.status(400).json({ error: error.message });
     }
 

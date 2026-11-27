@@ -16,6 +16,7 @@ const pages = [
   ['Color Palette Generator', 'Generate color palettes and discover color combinations for design projects.', 'Graphic Design'],
   ['JSON Formatter', 'Format, organize and make JSON data easier to read.', 'Developer Tools'],
   ['Passport Photo Maker', 'Prepare passport-style photos with an online photo tool.', 'Image Tools'],
+  ['Document Scanner', 'Clean up document photos, rotate pages and download a clear PDF scan online.', 'Image Tools'],
   ['Profit Calculator', 'Calculate business costs, revenue and profit with a simple calculator.', 'Business Tools'],
   ['Scientific Calculator', 'Perform scientific and mathematical calculations online.', 'Calculators'],
   ['Notes Generator', 'Organize ideas and generate useful notes with ZanaHub.', 'Education'],

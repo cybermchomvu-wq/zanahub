@@ -30,6 +30,8 @@ import {
   Check,
   Film,
   Palette,
+  QrCode,
+  ScanLine,
 } from 'lucide-react';
 import './App.css';
 import VisitorCounter from './VisitorCounter';
@@ -68,6 +70,8 @@ import LogoMaker from './LogoMaker';
 import AICodeExplainer from './AICodeExplainer';
 import AIBugFinder from './AIBugFinder';
 import CodePlayground from './CodePlayground';
+import QRCodeGenerator from './QRCodeGenerator';
+import DocumentScanner from './DocumentScanner';
 import './mobile-responsive.css';
 
 const categories = [
@@ -84,6 +88,16 @@ const categories = [
 ];
 
 const tools = [
+  {
+    name: 'QR Code Generator',
+    description: 'Create custom QR codes for URLs, text, Wi-Fi, phone numbers, and email.',
+    category: 'Graphic Design',
+    icon: QrCode,
+    color: 'violet',
+    tag: 'NEW',
+    premium: false,
+  },
+
   {
     name: 'MathMaster',
     description: 'Solve mathematics questions with detailed AI-powered steps and explanations.',
@@ -189,6 +203,15 @@ const tools = [
     category: 'Image Tools',
     icon: Image,
     color: 'violet',
+    tag: 'NEW',
+    premium: false,
+  },
+  {
+    name: 'Document Scanner',
+    description: 'Clean up a document photo, rotate it, and download a polished PDF scan.',
+    category: 'Image Tools',
+    icon: ScanLine,
+    color: 'blue',
     tag: 'NEW',
     premium: false,
   },
@@ -405,7 +428,7 @@ const tools = [
 
 
 const routableTools = new Set([
-  'MathMaster',
+  'QR Code Generator',  'MathMaster',
   'AI Chatbot',
   'AI Summarizer',
   'AI Writing Assistant',
@@ -869,6 +892,17 @@ function App() {
       ...current.filter((name) => name !== tool.name),
     ].slice(0, 8));
     setActivePage('discover');
+
+  if (tool.name === 'QR Code Generator') {
+    setNotice('');
+    setActiveTool('QR Code Generator');
+    setMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+
+
+
   if (tool.name === 'Logo Maker') {
     setNotice('');
     setActiveTool('Logo Maker');
@@ -930,6 +964,14 @@ function App() {
     if (tool.name === 'Passport Photo Maker') {
       setNotice('');
       setActiveTool('Passport Photo Maker');
+      setMenuOpen(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (tool.name === 'Document Scanner') {
+      setNotice('');
+      setActiveTool('Document Scanner');
       setMenuOpen(false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
@@ -1506,9 +1548,11 @@ function App() {
             <AICodeExplainer onBack={goBack} />
           ) : activeTool === 'Code Playground' ? (
             <CodePlayground onBack={goBack} />
+          ) : activeTool === 'QR Code Generator' ? (
+            <QRCodeGenerator onBack={goBack} />
           ) : activeTool === 'Logo Maker' ? (
-    <LogoMaker onBack={goBack} />
-) : activeTool === 'Color Palette Generator' ? (
+            <LogoMaker onBack={goBack} />
+          ) : activeTool === 'Color Palette Generator' ? (
             <ColorPaletteGenerator onBack={goBack} />
           ) : activeTool === 'JSON Formatter' ? (
             <JSONFormatter onBack={goBack} />
@@ -1552,6 +1596,8 @@ function App() {
             <PDFToImage onBack={goBack} />
           ) : activeTool === 'Passport Photo Maker' ? (
             <PassportPhotoMaker onBack={goBack} />
+          ) : activeTool === 'Document Scanner' ? (
+            <DocumentScanner onBack={goBack} />
           ) : activeTool === 'WebM to MP4' ? (
             <WebMToMP4 onBack={goBack} />
           ) : activeTool === 'Image Converter' ? (

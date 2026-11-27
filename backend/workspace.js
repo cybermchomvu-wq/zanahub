@@ -1,4 +1,5 @@
 import rateLimit from 'express-rate-limit';
+import multer from 'multer';
 
 const workspaceLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -6,6 +7,28 @@ const workspaceLimiter = rateLimit({
   standardHeaders: 'draft-8',
   legacyHeaders: false,
   message: { error: 'Too many workspace requests. Please try again later.' },
+});
+
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
+const acceptedMimeTypes = new Set([
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'image/jpeg', 'image/png', 'image/webp', 'image/gif',
+  'text/plain', 'text/csv',
+]);
+
+const fileUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_FILE_SIZE, files: 1 },
+  fileFilter(_req, file, callback) {
+    if (!acceptedMimeTypes.has(file.mimetype)) {
+      return callback(new Error('Unsupported file type. Upload a PDF, document, spreadsheet, image, or text file.'));
+    }
+    callback(null, true);
+  },
 });
 
 function validId(value) {
@@ -22,13 +45,19 @@ function cleanText(value, maxLength) {
   return result;
 }
 
+function safeFileName(value) {
+  if (typeof value !== 'string') return null;
+  const name = value.replace(/[\\/\0]/g, '_').trim();
+  return name && name.length <= 180 ? name : null;
+}
+
 export function registerWorkspaceRoutes(app, db, requireAuth) {
   const protect = [workspaceLimiter, requireAuth];
 
-  // Load only the signed-in user's projects and notes.
+  // Load only the signed-in user's workspace content.
   app.get('/api/workspace', ...protect, async (req, res) => {
     try {
-      const [projects, notes] = await Promise.all([
+      const [projects, notes, files] = await Promise.all([
         db.query(
           `SELECT id, name, description, color, created_at, updated_at
            FROM workspace_projects
@@ -43,9 +72,16 @@ export function registerWorkspaceRoutes(app, db, requireAuth) {
            ORDER BY updated_at DESC`,
           [req.userId],
         ),
+        db.query(
+          `SELECT id, project_id, original_name, mime_type, size_bytes, created_at
+           FROM workspace_files
+           WHERE user_id = $1
+           ORDER BY created_at DESC`,
+          [req.userId],
+        ),
       ]);
 
-      return res.json({ projects: projects.rows, notes: notes.rows });
+      return res.json({ projects: projects.rows, notes: notes.rows, files: files.rows });
     } catch (error) {
       console.error('Workspace loading failed:', error.message);
       return res.status(500).json({ error: 'Could not load your workspace.' });
@@ -238,6 +274,66 @@ export function registerWorkspaceRoutes(app, db, requireAuth) {
     } catch (error) {
       console.error('Note deletion failed:', error.message);
       return res.status(500).json({ error: 'Could not delete the note.' });
+    }
+  });
+
+  // Store a small, safe file directly with the user's workspace.
+  app.post('/api/workspace/files', ...protect, fileUpload.single('file'), async (req, res) => {
+    if (!req.file) return res.status(400).json({ error: 'Choose a file to upload.' });
+
+    const name = safeFileName(req.file.originalname);
+    const projectId = req.body?.projectId ? validId(req.body.projectId) : null;
+    if (!name || (req.body?.projectId && !projectId)) {
+      return res.status(400).json({ error: 'Please provide a valid file and project.' });
+    }
+
+    try {
+      if (projectId) {
+        const owned = await db.query('SELECT id FROM workspace_projects WHERE id = $1 AND user_id = $2', [projectId, req.userId]);
+        if (!owned.rowCount) return res.status(404).json({ error: 'Project not found.' });
+      }
+
+      const result = await db.query(
+        `INSERT INTO workspace_files (user_id, project_id, original_name, mime_type, size_bytes, file_data)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id, project_id, original_name, mime_type, size_bytes, created_at`,
+        [req.userId, projectId, name, req.file.mimetype, req.file.size, req.file.buffer],
+      );
+      return res.status(201).json({ file: result.rows[0] });
+    } catch (error) {
+      console.error('File upload failed:', error.message);
+      return res.status(500).json({ error: 'Could not save your file.' });
+    }
+  });
+
+  app.get('/api/workspace/files/:id/download', ...protect, async (req, res) => {
+    const id = validId(req.params.id);
+    if (!id) return res.status(400).json({ error: 'Invalid file identifier.' });
+    try {
+      const result = await db.query(
+        `SELECT original_name, mime_type, file_data FROM workspace_files WHERE id = $1 AND user_id = $2`,
+        [id, req.userId],
+      );
+      const file = result.rows[0];
+      if (!file) return res.status(404).json({ error: 'File not found.' });
+      res.type(file.mime_type);
+      return res.attachment(file.original_name).send(file.file_data);
+    } catch (error) {
+      console.error('File download failed:', error.message);
+      return res.status(500).json({ error: 'Could not download your file.' });
+    }
+  });
+
+  app.delete('/api/workspace/files/:id', ...protect, async (req, res) => {
+    const id = validId(req.params.id);
+    if (!id) return res.status(400).json({ error: 'Invalid file identifier.' });
+    try {
+      const result = await db.query('DELETE FROM workspace_files WHERE id = $1 AND user_id = $2 RETURNING id', [id, req.userId]);
+      if (!result.rowCount) return res.status(404).json({ error: 'File not found.' });
+      return res.json({ message: 'File deleted.' });
+    } catch (error) {
+      console.error('File deletion failed:', error.message);
+      return res.status(500).json({ error: 'Could not delete your file.' });
     }
   });
 
