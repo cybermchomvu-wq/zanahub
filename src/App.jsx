@@ -31,6 +31,7 @@ import {
   Film,
   Palette,
   QrCode,
+  Archive,
   ScanLine,
 } from 'lucide-react';
 import './App.css';
@@ -72,6 +73,8 @@ import AIBugFinder from './AIBugFinder';
 import CodePlayground from './CodePlayground';
 import QRCodeGenerator from './QRCodeGenerator';
 import DocumentScanner from './DocumentScanner';
+import FileCompressor from './FileCompressor';
+import AIVoiceGenerator from './AIVoiceGenerator';
 import './mobile-responsive.css';
 
 const categories = [
@@ -88,6 +91,26 @@ const categories = [
 ];
 
 const tools = [
+
+
+  {
+    name: 'AI Voice Generator',
+    description: 'Turn text into spoken audio using free voices available in your browser.',
+    category: 'AI Tools',
+    icon: Sparkles,
+    color: 'violet',
+    tag: 'NEW',
+    premium: false,
+  },
+  {
+    name: 'File Compressor & Extractor',
+    description: 'Compress files into ZIP archives and extract ZIP files locally.',
+    category: 'PDF & Documents',
+    icon: Archive,
+    color: 'blue',
+    tag: 'NEW',
+    premium: false,
+  },
   {
     name: 'QR Code Generator',
     description: 'Create custom QR codes for URLs, text, Wi-Fi, phone numbers, and email.',
@@ -428,7 +451,12 @@ const tools = [
 
 
 const routableTools = new Set([
-  'QR Code Generator',  'MathMaster',
+  'QR Code Generator',
+  'File Compressor & Extractor',
+
+
+  'AI Voice Generator',
+  'MathMaster',
   'AI Chatbot',
   'AI Summarizer',
   'AI Writing Assistant',
@@ -896,6 +924,26 @@ function App() {
   if (tool.name === 'QR Code Generator') {
     setNotice('');
     setActiveTool('QR Code Generator');
+    setMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+
+  if (tool.name === 'File Compressor & Extractor') {
+    setNotice('');
+    setActiveTool('File Compressor & Extractor');
+    setMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+
+
+
+
+
+  if (tool.name === 'AI Voice Generator') {
+    setNotice('');
+    setActiveTool('AI Voice Generator');
     setMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
@@ -1550,6 +1598,12 @@ function App() {
             <CodePlayground onBack={goBack} />
           ) : activeTool === 'QR Code Generator' ? (
             <QRCodeGenerator onBack={goBack} />
+          ) : activeTool === 'File Compressor & Extractor' ? (
+            <FileCompressor onBack={goBack} />
+
+
+          ) : activeTool === 'AI Voice Generator' ? (
+            <AIVoiceGenerator onBack={goBack} />
           ) : activeTool === 'Logo Maker' ? (
             <LogoMaker onBack={goBack} />
           ) : activeTool === 'Color Palette Generator' ? (
