@@ -13,7 +13,7 @@ import {
 import { PDFDocument } from 'pdf-lib';
 import './PDFMerger.css';
 
-export default function PDFMerger({ onBack }) {
+export default function PDFMerger({ onBack, onSuccess }) {
   const inputRef = useRef(null);
   const [files, setFiles] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -101,6 +101,7 @@ export default function PDFMerger({ onBack }) {
       });
       setResultSize(blob.size);
       setNotice('Your PDFs have been merged successfully!');
+      onSuccess?.('PDF files merged successfully!');
     } catch (err) {
       console.error(err);
       setError(

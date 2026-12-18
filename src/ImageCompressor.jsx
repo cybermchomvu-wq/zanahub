@@ -17,7 +17,7 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export default function ImageCompressor({ onBack }) {
+export default function ImageCompressor({ onBack, onSuccess }) {
   const [file, setFile] = useState(null);
   const [originalUrl, setOriginalUrl] = useState('');
   const [compressedUrl, setCompressedUrl] = useState('');
@@ -123,8 +123,10 @@ export default function ImageCompressor({ onBack }) {
       if (outputBlob.size < file.size) {
         const reduction = Math.round((1 - outputBlob.size / file.size) * 100);
         setSuccess(`Image compressed successfully! File size reduced by ${reduction}%.`);
+        onSuccess?.('Image compressed successfully!');
       } else {
         setSuccess('Image converted successfully. The new file is larger, so try another format or quality setting.');
+        onSuccess?.('Image converted successfully!');
       }
     } catch (err) {
       setError(err.message || 'Something went wrong while compressing the image.');

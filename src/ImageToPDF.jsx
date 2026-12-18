@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import './ImageToPDF.css';
 
-export default function ImageToPDF({ onBack }) {
+export default function ImageToPDF({ onBack, onSuccess }) {
   const [images, setImages] = useState([]);
   const [pageSize, setPageSize] = useState('fit');
   const [loading, setLoading] = useState(false);
@@ -126,6 +126,7 @@ export default function ImageToPDF({ onBack }) {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
 
       setMessage(`Success! Your PDF contains ${images.length} page(s).`);
+      onSuccess?.('Images successfully converted to PDF!');
     } catch (error) {
       console.error('PDF creation failed:', error);
       setMessage('Could not create the PDF. Please try different images.');

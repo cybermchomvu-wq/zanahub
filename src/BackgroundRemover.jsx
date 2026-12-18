@@ -18,7 +18,7 @@ import './BackgroundRemover.css';
 
 const MAX_FILE_SIZE = 20 * 1024 * 1024;
 
-export default function BackgroundRemover({ onBack }) {
+export default function BackgroundRemover({ onBack, onSuccess }) {
   const [file, setFile] = useState(null);
   const [originalUrl, setOriginalUrl] = useState('');
   const [resultUrl, setResultUrl] = useState('');
@@ -135,6 +135,7 @@ export default function BackgroundRemover({ onBack }) {
       setSuccess(
         `Background removed! Processed in ${(result.durationMs / 1000).toFixed(1)} seconds.`
       );
+      onSuccess?.('Image background removed successfully!');
     } catch (err) {
       if (err.name === 'AbortError') return;
 

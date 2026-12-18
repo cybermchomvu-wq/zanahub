@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
 import AuthPanel from './AuthPanel';
@@ -23,6 +23,7 @@ import {
   X,
   Crown,
   ChevronRight,
+  ChevronLeft,
   Wrench,
   Globe,
   Layers,
@@ -35,6 +36,7 @@ import {
   ScanLine,
 } from 'lucide-react';
 import './App.css';
+import SuccessToast from './SuccessToast';
 import VisitorCounter from './VisitorCounter';
 import InfoPage from './InfoPage';
 import AIChatbot from './AIChatbot';
@@ -531,10 +533,90 @@ function getPathForView(view) {
 
 function App() {
   const [activeCategory, setActiveCategory] = useState('Home');
+  const [carouselIndex, setCarouselIndex] = useState(0);
+  const [homeCarouselCategory, setHomeCarouselCategory] = useState('All Tools');
+  const homeCategoryTrackRef = useRef(null);
+  const [categoryIndicator, setCategoryIndicator] = useState({ left: 0, width: 0 });
+  const carouselTouchStart = useRef(null);
   const [search, setSearch] = useState('');
   const [homeSearchOpen, setHomeSearchOpen] = useState(false);
   const homeSearchRef = useRef(null);
   const [sarahSurprise, setSarahSurprise] = useState('');
+
+  useEffect(() => {
+    const updateIndicator = () => {
+      const track = homeCategoryTrackRef.current;
+      if (!track) return;
+      const active = Array.from(track.querySelectorAll('.home-category-pill'))
+        .find((button) => button.dataset.category === homeCarouselCategory);
+      if (!active) return;
+      setCategoryIndicator({ left: active.offsetLeft, width: active.offsetWidth });
+    };
+    updateIndicator();
+    window.addEventListener('resize', updateIndicator);
+    return () => window.removeEventListener('resize', updateIndicator);
+  }, [homeCarouselCategory]);
+
+  useEffect(() => {
+    const pointerQuery = window.matchMedia('(hover: hover) and (pointer: fine)');
+    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    if (!pointerQuery.matches || motionQuery.matches) return;
+
+    let frame = null;
+    let activeButton = null;
+
+    const handlePointerMove = (event) => {
+      const button = event.target.closest(
+        '.open-tool, .premium-action button, .save-tool-button'
+      );
+
+      if (!button) {
+        if (activeButton) {
+          activeButton.style.transform = '';
+          activeButton = null;
+        }
+        return;
+      }
+
+      if (activeButton && activeButton !== button) {
+        activeButton.style.transform = '';
+      }
+
+      activeButton = button;
+
+      const rect = button.getBoundingClientRect();
+      const strength = button.matches('.save-tool-button') ? 0.10 : 0.22;
+      const x = event.clientX - (rect.left + rect.width / 2);
+      const y = event.clientY - (rect.top + rect.height / 2);
+
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        button.style.transform =
+          `translate3d(${x * strength}px, ${y * strength}px, 0)`;
+      });
+    };
+
+    const reset = () => {
+      cancelAnimationFrame(frame);
+      if (activeButton) {
+        activeButton.style.transform = '';
+        activeButton = null;
+      }
+    };
+
+    document.addEventListener('pointermove', handlePointerMove);
+    document.addEventListener('pointerleave', reset);
+    window.addEventListener('blur', reset);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('pointermove', handlePointerMove);
+      document.removeEventListener('pointerleave', reset);
+      window.removeEventListener('blur', reset);
+      reset();
+    };
+  }, []);
 
   useEffect(() => {
     if (!sarahSurprise) return;
@@ -575,6 +657,34 @@ function App() {
   const [commandQuery, setCommandQuery] = useState('');
   const [commandSelected, setCommandSelected] = useState(0);
   const commandInputRef = useRef(null);
+  const [topbarSearchOpen, setTopbarSearchOpen] = useState(false);
+  const [topbarSearchQuery, setTopbarSearchQuery] = useState('');
+  const topbarSearchRef = useRef(null);
+  const topbarSearchInputRef = useRef(null);
+
+  useEffect(() => {
+    if (!topbarSearchOpen) return;
+
+    const frame = requestAnimationFrame(() => {
+      topbarSearchInputRef.current?.focus();
+    });
+
+    return () => cancelAnimationFrame(frame);
+  }, [topbarSearchOpen]);
+
+  useEffect(() => {
+    if (!topbarSearchOpen) return;
+
+    function handleOutsideClick(event) {
+      if (!topbarSearchRef.current?.contains(event.target)) {
+        setTopbarSearchOpen(false);
+        setTopbarSearchQuery('');
+      }
+    }
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [topbarSearchOpen]);
 
   useEffect(() => {
     function handleCommandShortcut(event) {
@@ -587,6 +697,8 @@ function App() {
 
       if (event.key === 'Escape') {
         setCommandOpen(false);
+        setTopbarSearchOpen(false);
+        setTopbarSearchQuery('');
       }
     }
 
@@ -608,7 +720,7 @@ function App() {
     setCommandSelected(0);
   }, [commandQuery]);
   const [theme, setTheme] = useState(() => {
-    const allowedThemes = ['midnight', 'light', 'ocean', 'emerald', 'rose'];
+    const allowedThemes = ['midnight', 'dark', 'white'];
     const stored = localStorage.getItem('zanahub_theme');
     return allowedThemes.includes(stored) ? stored : 'midnight';
   });
@@ -616,7 +728,6 @@ function App() {
   useEffect(() => {
     localStorage.setItem('zanahub_theme', theme);
   }, [theme]);
-
   const [recentTools, setRecentTools] = useState(() => {
     try {
       const recent = JSON.parse(
@@ -659,6 +770,14 @@ function App() {
     );
   }
   const [activeTool, setActiveTool] = useState(getInitialToolFromPath);
+  const [loadingTool, setLoadingTool] = useState('');
+  const [successToast, setSuccessToast] = useState('');
+  const showSuccessToast = useCallback((message) => {
+    setSuccessToast(message);
+  }, []);
+  const closeSuccessToast = useCallback(() => {
+    setSuccessToast('');
+  }, []);
   const [activePage, setActivePage] = useState('discover');
   const [accountDetails, setAccountDetails] = useState(null);
   const [currentUser, setCurrentUser] = useState(() => {
@@ -899,6 +1018,10 @@ function App() {
     return matchesCategory && matchesSearch;
   });
 
+  const homeCarouselTools = homeCarouselCategory === 'All Tools'
+    ? tools
+    : tools.filter((tool) => tool.category === homeCarouselCategory);
+
   const homeSearchResults = (
     search.trim()
       ? tools.filter((tool) => {
@@ -915,6 +1038,17 @@ function App() {
 
 
   function openTool(tool) {
+    if (!tool || loadingTool) return;
+
+    setLoadingTool(tool.name);
+
+    window.setTimeout(() => {
+      setLoadingTool('');
+      openToolNow(tool);
+    }, 450);
+  }
+
+  function openToolNow(tool) {
     setRecentTools((current) => [
       tool.name,
       ...current.filter((name) => name !== tool.name),
@@ -1249,6 +1383,17 @@ function App() {
     );
   }).slice(0, 12);
 
+  const topbarSearchResults = topbarSearchQuery.trim()
+    ? tools.filter((tool) => {
+        const query = topbarSearchQuery.trim().toLowerCase();
+        return (
+          tool.name.toLowerCase().includes(query) ||
+          tool.description.toLowerCase().includes(query) ||
+          tool.category.toLowerCase().includes(query)
+        );
+      }).slice(0, 6)
+    : [];
+
   return (
     <div className="app-shell" data-theme={theme}>
       <aside className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
@@ -1357,10 +1502,8 @@ function App() {
           <div className="theme-options">
             {[
               { id: 'midnight', name: 'Midnight', color: '#9b7bff' },
-              { id: 'light', name: 'Light', color: '#6478d9' },
-              { id: 'ocean', name: 'Ocean', color: '#35bde8' },
-              { id: 'emerald', name: 'Emerald', color: '#35c995' },
-              { id: 'rose', name: 'Rose', color: '#ed78b5' },
+              { id: 'dark', name: 'Dark', color: '#64748b' },
+              { id: 'white', name: 'White', color: '#f8fafc' },
             ].map((item) => (
               <button
                 key={item.id}
@@ -1526,25 +1669,67 @@ function App() {
             {menuOpen ? <X size={22} /> : <Menu size={22} />}
           </button>
 
-          <div className="breadcrumb">
-            Workspace <ChevronRight size={15} /> <span>Discover Tools</span>
-          </div>
 
           <div className="topbar-right">
-            <button
-              className="command-trigger"
-              type="button"
-              onClick={() => {
-                setCommandQuery('');
-                setCommandSelected(0);
-                setCommandOpen(true);
-              }}
-              aria-label="Open quick search"
+            <div
+              className={`topbar-search ${topbarSearchOpen ? 'is-open' : ''}`}
+              ref={topbarSearchRef}
             >
-              <Search size={16} />
-              <span>Quick search</span>
-              <kbd>Ctrl K</kbd>
-            </button>
+              <button
+                className="topbar-search-toggle"
+                type="button"
+                onClick={() => {
+                  setTopbarSearchOpen((open) => !open);
+                  setTopbarSearchQuery('');
+                }}
+                aria-label={topbarSearchOpen ? 'Close search' : 'Open search'}
+                aria-expanded={topbarSearchOpen}
+              >
+                {topbarSearchOpen ? <X size={18} /> : <Search size={18} />}
+              </button>
+
+              <input
+                ref={topbarSearchInputRef}
+                className="topbar-search-input"
+                type="search"
+                value={topbarSearchQuery}
+                onChange={(event) => setTopbarSearchQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && topbarSearchResults[0]) {
+                    openTool(topbarSearchResults[0]);
+                    setTopbarSearchQuery('');
+                    setTopbarSearchOpen(false);
+                  }
+                }}
+                placeholder="Search tools..."
+                aria-label="Search ZanaHub tools"
+                tabIndex={topbarSearchOpen ? 0 : -1}
+              />
+
+              {topbarSearchOpen && topbarSearchQuery.trim() && (
+                <div className="topbar-search-results">
+                  {topbarSearchResults.length ? (
+                    topbarSearchResults.map((tool) => (
+                      <button
+                        type="button"
+                        className="topbar-search-result"
+                        key={tool.name}
+                        onClick={() => {
+                          openTool(tool);
+                          setTopbarSearchQuery('');
+                          setTopbarSearchOpen(false);
+                        }}
+                      >
+                        <span>{tool.name}</span>
+                        <small>{tool.category}</small>
+                      </button>
+                    ))
+                  ) : (
+                    <div className="topbar-search-empty">No matching tools found</div>
+                  )}
+                </div>
+              )}
+            </div>
 
             <div className="status-indicator">
               <span /> All systems ready
@@ -1609,7 +1794,7 @@ function App() {
           ) : activeTool === 'Color Palette Generator' ? (
             <ColorPaletteGenerator onBack={goBack} />
           ) : activeTool === 'JSON Formatter' ? (
-            <JSONFormatter onBack={goBack} />
+            <JSONFormatter onBack={goBack} onSuccess={showSuccessToast} />
           ) : activeTool === 'Profit Calculator' ? (
             <ProfitCalculator onBack={goBack} />
           ) : activeTool === 'MathMaster' ? (
@@ -1645,7 +1830,7 @@ function App() {
           ) : activeTool === 'Word to PDF' ? (
             <WordToPDF onBack={goBack} />
           ) : activeTool === 'Image to PDF' ? (
-            <ImageToPDF onBack={goBack} />
+            <ImageToPDF onBack={goBack} onSuccess={showSuccessToast} />
           ) : activeTool === 'PDF to Image' ? (
             <PDFToImage onBack={goBack} />
           ) : activeTool === 'Passport Photo Maker' ? (
@@ -1661,158 +1846,241 @@ function App() {
           ) : activeTool === 'Image Resizer' ? (
             <ImageResizer onBack={goBack} />
           ) : activeTool === 'PDF Merger' ? (
-            <PDFMerger onBack={goBack} />
+            <PDFMerger onBack={goBack} onSuccess={showSuccessToast} />
           ) : activeTool === 'PDF Splitter' ? (
             <PDFSplitter onBack={goBack} />
           ) : activeTool === 'Image Compressor' ? (
-            <ImageCompressor onBack={goBack} />
+            <ImageCompressor onBack={goBack} onSuccess={showSuccessToast} />
           ) : activeTool === 'Background Remover' ? (
-            <BackgroundRemover onBack={goBack} />
+            <BackgroundRemover onBack={goBack} onSuccess={showSuccessToast} />
           ) : (
           <>
 
           {activeCategory === 'Home' && (
           <>
-          <section className="hero">
+          <section className="hero tool-carousel-hero">
             <div className="hero-orb orb-one" />
             <div className="hero-orb orb-two" />
             <div className="hero-grid" />
 
-            <div className="hero-content">
-              <div className="eyebrow">
+            <div className="tool-carousel-heading">
+              <span className="eyebrow">
                 <Sparkles size={14} />
-                <span>YOUR ALL-IN-ONE DIGITAL TOOLBOX</span>
-              </div>
+                EXPLORE THE ZANAHUB TOOLBOX
+              </span>
+              <h1>Discover your next <span>powerful tool.</span></h1>
+              <p>Explore all your tools in one interactive workspace.</p>
+            </div>
 
-              <h1>
-                Everything you need.
-                <br />
-                <span>One powerful hub.</span>
-              </h1>
-
-              <p className="hero-description">
-                Work smarter with tools built for your ideas, your business,
-                and your everyday life.
-              </p>
-
-              <div className="hero-search-container" ref={homeSearchRef}>
-                <div className="hero-search">
-                  <Search size={20} />
-                  <input
-                    value={search}
-                    onFocus={() => setHomeSearchOpen(true)}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      setSearch(value);
-
-                      if (['sarah', 'berna'].includes(value.trim().toLowerCase())) {
-                        setHomeSearchOpen(false);
-                        setSarahSurprise('hearts');
-                      } else {
-                        setHomeSearchOpen(true);
-                      }
+            <div className="home-category-bar">
+              <div className="home-category-scroll">
+                <div className="home-category-track" ref={homeCategoryTrackRef}>
+                  <span
+                    className="home-category-indicator"
+                    style={{
+                      width: `${categoryIndicator.width}px`,
+                      transform: `translateX(${categoryIndicator.left}px)`,
                     }}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Escape') {
-                        setHomeSearchOpen(false);
-                      }
-
-                      if (
-                        event.key === 'Enter' &&
-                        ['sarah', 'berna'].includes(search.trim().toLowerCase())
-                      ) {
-                        event.preventDefault();
-                        return;
-                      }
-
-                      if (event.key === 'Enter' && homeSearchResults[0]) {
-                        event.preventDefault();
-                        openTool(homeSearchResults[0]);
-                        setSearch('');
-                        setHomeSearchOpen(false);
-                      }
-                    }}
-                    placeholder="What do you want to accomplish today?"
-                    aria-label="Search tools"
-                    aria-expanded={homeSearchOpen}
-                    aria-controls="home-search-results"
                   />
-                  <kbd>SEARCH</kbd>
+                  {categories.filter((category) => category.name !== 'Home').map((category) => {
+                    const CategoryIcon = category.icon;
+                    const selected = homeCarouselCategory === category.name;
+                    return (
+                      <button
+                        type="button"
+                        key={category.name}
+                        className={`home-category-pill ${selected ? 'active' : ''}`}
+                        data-category={category.name}
+                        aria-pressed={selected}
+                        onClick={() => {
+                          setHomeCarouselCategory(category.name);
+                          setCarouselIndex(0);
+                        }}
+                      >
+                        <CategoryIcon size={15} />
+                        <span>{category.name}</span>
+                      </button>
+                    );
+                  })}
                 </div>
+              </div>
+              <div className="home-category-search">
+            <div className="hero-search-container carousel-search" ref={homeSearchRef}>
+              <div className="hero-search">
+                <Search size={20} />
+                <input
+                  value={search}
+                  onFocus={() => setHomeSearchOpen(true)}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setSearch(value);
 
-                {homeSearchOpen && (
-                  <div
-                    className="hero-search-dropdown"
-                    id="home-search-results"
-                    role="listbox"
-                  >
-                    <div className="hero-search-dropdown-heading">
-                      {search.trim() ? 'SEARCH RESULTS' : 'POPULAR TOOLS'}
-                      <span>{homeSearchResults.length} TOOLS</span>
-                    </div>
+                    if (['sarah', 'berna'].includes(value.trim().toLowerCase())) {
+                      setHomeSearchOpen(false);
+                      setSarahSurprise('hearts');
+                    } else {
+                      setHomeSearchOpen(true);
+                    }
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') setHomeSearchOpen(false);
 
-                    {homeSearchResults.length > 0 ? (
-                      homeSearchResults.map((tool) => {
-                        const ToolIcon = tool.icon;
+                    if (
+                      event.key === 'Enter' &&
+                      ['sarah', 'berna'].includes(search.trim().toLowerCase())
+                    ) {
+                      event.preventDefault();
+                      return;
+                    }
 
-                        return (
-                          <button
-                            type="button"
-                            className="hero-search-result"
-                            key={tool.name}
-                            role="option"
-                            aria-selected="false"
-                            onMouseDown={(event) => event.preventDefault()}
-                            onClick={() => {
-                              openTool(tool);
-                              setSearch('');
-                              setHomeSearchOpen(false);
-                            }}
-                          >
-                            <span className={`hero-search-result-icon ${tool.color || ''}`}>
-                              <ToolIcon size={17} />
-                            </span>
+                    if (event.key === 'Enter' && homeSearchResults[0]) {
+                      event.preventDefault();
+                      openTool(homeSearchResults[0]);
+                      setSearch('');
+                      setHomeSearchOpen(false);
+                    }
+                  }}
+                  placeholder="Search all ZanaHub tools..."
+                  aria-label="Search tools"
+                  aria-expanded={homeSearchOpen}
+                  aria-controls="home-search-results"
+                />
+                <kbd>SEARCH</kbd>
+              </div>
 
-                            <span className="hero-search-result-info">
-                              <strong>{tool.name}</strong>
-                              <small>{tool.category}</small>
-                            </span>
-
-                            <ChevronRight size={16} className="hero-search-result-arrow" />
-                          </button>
-                        );
-                      })
-                    ) : (
-                      <div className="hero-search-empty">
-                        No tools found. Try another search.
-                      </div>
-                    )}
+              {homeSearchOpen && (
+                <div className="hero-search-dropdown" id="home-search-results" role="listbox">
+                  <div className="hero-search-dropdown-heading">
+                    {search.trim() ? 'SEARCH RESULTS' : 'POPULAR TOOLS'}
+                    <span>{homeSearchResults.length} TOOLS</span>
                   </div>
+                  {homeSearchResults.length > 0 ? (
+                    homeSearchResults.map((tool) => {
+                      const ToolIcon = tool.icon;
+                      return (
+                        <button
+                          type="button"
+                          className="hero-search-result"
+                          key={tool.name}
+                          role="option"
+                          aria-selected="false"
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => {
+                            openTool(tool);
+                            setSearch('');
+                            setHomeSearchOpen(false);
+                          }}
+                        >
+                          <span className={`hero-search-result-icon ${tool.color || ''}`}>
+                            <ToolIcon size={17} />
+                          </span>
+                          <span className="hero-search-result-info">
+                            <strong>{tool.name}</strong>
+                            <small>{tool.category}</small>
+                          </span>
+                          <ChevronRight size={16} className="hero-search-result-arrow" />
+                        </button>
+                      );
+                    })
+                  ) : (
+                    <div className="hero-search-empty">
+                      No tools found. Try another search.
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>              </div>
+            </div>
+
+            <div
+              className="tool-carousel"
+              onTouchStart={(event) => {
+                carouselTouchStart.current = event.touches[0].clientX;
+              }}
+              onTouchEnd={(event) => {
+                if (carouselTouchStart.current === null) return;
+                const distance =
+                  event.changedTouches[0].clientX - carouselTouchStart.current;
+
+                if (homeCarouselTools.length && Math.abs(distance) > 35) {
+                  setCarouselIndex((current) =>
+                    (current + (distance < 0 ? 1 : homeCarouselTools.length - 1)) % homeCarouselTools.length
+                  );
+                }
+
+                carouselTouchStart.current = null;
+              }}
+            >
+              <button
+                type="button"
+                className="tool-carousel-arrow previous"
+                aria-label="Previous tools"
+                onClick={() => setCarouselIndex((current) =>
+                  (current + homeCarouselTools.length - 1) % homeCarouselTools.length
                 )}
+              >
+                <ChevronLeft size={22} />
+              </button>
+
+              <div className="tool-carousel-stage">
+                {homeCarouselTools.map((tool, index) => {
+                  const ToolIcon = tool.icon;
+                  let offset = index - carouselIndex;
+
+                  if (offset > homeCarouselTools.length / 2) offset -= homeCarouselTools.length;
+                  if (offset < -homeCarouselTools.length / 2) offset += homeCarouselTools.length;
+
+                  const visible = Math.abs(offset) <= 2;
+
+                  return (
+                    <button
+                      type="button"
+                      key={tool.name}
+                      className={`tool-orbit-card ${offset === 0 ? 'is-center' : ''} ${Math.abs(offset) > 2 ? 'is-hidden' : ''}`}
+                      style={{ '--card-offset': offset }}
+                      onMouseEnter={() => setCarouselIndex(index)}
+                      onFocus={() => setCarouselIndex(index)}
+                      onClick={() => openTool(tool)}
+                      tabIndex={visible ? 0 : -1}
+                      aria-label={`Open ${tool.name}`}
+                      aria-hidden={!visible}
+                    >
+                      <span className={`tool-orbit-icon ${tool.color || 'violet'}`}>
+                        <ToolIcon size={34} />
+                      </span>
+                      <span className="tool-orbit-category">{tool.category}</span>
+                      <strong>{tool.name}</strong>
+                      <span className="tool-orbit-description">
+                        {tool.description}
+                      </span>
+                      {tool.tag && <span className="tool-orbit-tag">{tool.tag}</span>}
+                      <span className="tool-orbit-open">OPEN TOOL <ChevronRight size={13} /></span>
+                    </button>
+                  );
+                })}
               </div>
 
-              <div className="hero-footnote">
-                <span><Check size={14} /> Simple to use</span>
-                <span><Check size={14} /> Built for everyone</span>
-                <span><Check size={14} /> Made to save time</span>
-              </div>
+              <button
+                type="button"
+                className="tool-carousel-arrow next"
+                aria-label="Next tools"
+                onClick={() => setCarouselIndex((current) =>
+                  (current + 1) % homeCarouselTools.length
+                )}
+              >
+                <ChevronRight size={22} />
+              </button>
             </div>
 
-            <div className="hero-decoration" aria-hidden="true">
-              <div className="decoration-ring ring-one" />
-              <div className="decoration-ring ring-two" />
-              <div className="decoration-core">
-                <Zap size={36} fill="currentColor" />
+            <div className="tool-carousel-footer">
+              <span>{String(carouselIndex + 1).padStart(2, '0')} / {String(homeCarouselTools.length).padStart(2, '0')} TOOLS</span>
+              <div className="tool-carousel-progress">
+                <span style={{ width: `${((carouselIndex + 1) / homeCarouselTools.length) * 100}%` }} />
               </div>
-              <div className="floating-card floating-card-top">
-                <Sparkles size={17} />
-                <span>Work smarter</span>
-              </div>
-              <div className="floating-card floating-card-bottom">
-                <Layers size={17} />
-                <span>All in one place</span>
-              </div>
+              <span>HOVER OR SWIPE TO EXPLORE</span>
             </div>
+
+
           </section>
           </>
           )}
@@ -1897,7 +2165,7 @@ function App() {
                 const Icon = tool.icon;
 
                 return (
-                  <article className="tool-card" key={tool.name}>
+                  <article className={`tool-card ${loadingTool === tool.name ? "tool-card-loading" : ""}`} key={tool.name}>
                     <div className="card-top">
                       <div className={`tool-icon icon-${tool.color}`}>
                         <Icon size={22} />
@@ -2109,6 +2377,10 @@ function App() {
         </div>
       )}
 
+        <SuccessToast
+          message={successToast}
+          onClose={closeSuccessToast}
+        />
       </main>
     </div>
   );

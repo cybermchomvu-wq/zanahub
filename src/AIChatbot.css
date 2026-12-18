@@ -1017,3 +1017,93 @@
     font-size: 12px;
   }
 }
+
+
+/* ZANAHUB CHATBOT THEME OVERRIDES */
+
+/* Modern Dark */
+.app-shell[data-theme="dark"] .chatbot-page {
+  --chat-border: rgba(255, 255, 255, 0.12);
+  color: #f1f3f8;
+  background: #17191f;
+}
+
+.app-shell[data-theme="dark"] .chatbot-header,
+.app-shell[data-theme="dark"] .chatbot-composer,
+.app-shell[data-theme="dark"] .chatbot-message,
+.app-shell[data-theme="dark"] .chatbot-code-block {
+  background-color: #242832;
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #f1f3f8;
+}
+
+.app-shell[data-theme="dark"] .chatbot-content,
+.app-shell[data-theme="dark"] .chatbot-messages {
+  color: #f1f3f8;
+}
+
+.app-shell[data-theme="dark"] .chatbot-message-text,
+.app-shell[data-theme="dark"] .chatbot-message-label,
+.app-shell[data-theme="dark"] .chatbot-code-pre {
+  color: #e5e7eb;
+}
+
+.app-shell[data-theme="dark"] .chatbot-composer textarea,
+.app-shell[data-theme="dark"] .chatbot-composer input {
+  color: #f1f3f8;
+  background: #191c23;
+}
+
+.app-shell[data-theme="dark"] .chatbot-hint,
+.app-shell[data-theme="dark"] .chatbot-disclaimer {
+  color: #a0a6b5;
+}
+
+/* Clean White */
+.app-shell[data-theme="white"] .chatbot-page {
+  --chat-border: rgba(31, 41, 55, 0.12);
+  color: #202638;
+  background: #f4f6fa;
+}
+
+.app-shell[data-theme="white"] .chatbot-header,
+.app-shell[data-theme="white"] .chatbot-composer,
+.app-shell[data-theme="white"] .chatbot-message,
+.app-shell[data-theme="white"] .chatbot-code-block {
+  background-color: #ffffff;
+  border-color: rgba(31, 41, 55, 0.12);
+  color: #202638;
+}
+
+.app-shell[data-theme="white"] .chatbot-content,
+.app-shell[data-theme="white"] .chatbot-messages {
+  color: #202638;
+}
+
+.app-shell[data-theme="white"] .chatbot-message-text,
+.app-shell[data-theme="white"] .chatbot-message-label,
+.app-shell[data-theme="white"] .chatbot-code-pre {
+  color: #30394b;
+}
+
+.app-shell[data-theme="white"] .chatbot-composer textarea,
+.app-shell[data-theme="white"] .chatbot-composer input {
+  color: #202638;
+  background: #f8f9fc;
+}
+
+.app-shell[data-theme="white"] .chatbot-hint,
+.app-shell[data-theme="white"] .chatbot-disclaimer {
+  color: #687386;
+}
+
+.app-shell[data-theme="white"] .chatbot-copy-button,
+.app-shell[data-theme="white"] .chatbot-icon-button,
+.app-shell[data-theme="white"] .chatbot-new-button {
+  color: #4b5568;
+}
+
+.app-shell[data-theme="white"] .chatbot-error {
+  color: #991b1b;
+  background: #fef2f2;
+}

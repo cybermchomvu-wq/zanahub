@@ -13,7 +13,7 @@ const exampleJSON = `{
   }
 }`;
 
-export default function JSONFormatter({ onBack }) {
+export default function JSONFormatter({ onBack, onSuccess }) {
   const [input, setInput] = useState(exampleJSON);
   const [output, setOutput] = useState('');
   const [message, setMessage] = useState({
@@ -28,17 +28,20 @@ export default function JSONFormatter({ onBack }) {
       if (mode === 'validate') {
         setOutput(JSON.stringify(parsed, null, 2));
         setMessage({ type: 'success', text: 'Valid JSON! Your data has no syntax errors.' });
+        onSuccess?.('JSON validation successful!');
         return;
       }
 
       if (mode === 'minify') {
         setOutput(JSON.stringify(parsed));
         setMessage({ type: 'success', text: 'JSON minified successfully.' });
+        onSuccess?.('JSON minified successfully!');
         return;
       }
 
       setOutput(JSON.stringify(parsed, null, 2));
       setMessage({ type: 'success', text: 'JSON formatted successfully.' });
+      onSuccess?.('JSON formatted successfully!');
     } catch (error) {
       setOutput('');
       const match = error.message.match(/position\s+(\d+)/i);
@@ -59,6 +62,7 @@ export default function JSONFormatter({ onBack }) {
     try {
       await navigator.clipboard.writeText(output);
       setMessage({ type: 'success', text: 'Output copied to clipboard.' });
+      onSuccess?.('JSON copied to clipboard!');
     } catch {
       setMessage({
         type: 'error',
